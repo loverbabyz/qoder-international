@@ -1,0 +1,70 @@
+{
+  "manifestVersion": 2,
+  "id": "qoder-international",
+  "name": "Qoder 国际版",
+  "version": "0.2.0",
+  "description": "在侧边栏与状态栏查看 Qoder 国际版账户、配额与可用模型，并支持在 Orca 聊天的模型切换框中使用 Qoder 模型。",
+  "author": {
+    "name": "loverbabyz",
+    "url": "https://github.com/loverbabyz"
+  },
+  "repository": "https://github.com/loverbabyz/qoder-international",
+  "homepage": "https://github.com/loverbabyz/qoder-international",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "qoder-international",
+        "title": "Qoder 国际版",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "qoder.refresh",
+        "title": "Qoder 国际版：刷新账户与配额"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "quota",
+        "text": "Qoder",
+        "icon": "gauge",
+        "command": "qoder.refresh",
+        "tooltip": "Qoder 国际版账户配额"
+      }
+    ],
+    "settings": [
+      {
+        "key": "cliPath",
+        "title": "qodercli 路径",
+        "description": "留空自动探测（含 ~/.local/bin/qodercli、npm 全局安装与 ~/.qoder/bin/qodercli）。",
+        "type": "string",
+        "default": "",
+        "placeholder": "例如 /Users/you/.local/bin/qodercli"
+      },
+      {
+        "key": "refreshSeconds",
+        "title": "配额刷新间隔（秒）",
+        "description": "状态栏与面板后台刷新账户配额的间隔。",
+        "type": "integer",
+        "default": 300,
+        "minimum": 60,
+        "maximum": 3600
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    }
+  ]
+}
