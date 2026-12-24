@@ -19,7 +19,7 @@ account provider 类型。因此本插件以**独立的侧边栏面板 + 状态�
 
 ## 环境要求
 
-- Orca `>= 1.4.248`（在 Orca 1.4.320、macOS arm64 上验证）。
+- Orca `>= 1.4.248`（在 Orca 1.4.320 与 1.4.321、macOS arm64 上验证）。
 - 已安装并登录 Qoder 国际版 CLI：在终端运行 `qodercli login`，登录态保存在 `~/.qoder`。
 - 插件是 `trusted-worker`，需要用户在 Orca 中批准指纹；它会在独立 Node 进程中运行。
 - 运行时依赖已随插件 vendored，无需 `npm install`。本机 qodercli 是原生二进制时不需要 Node；
@@ -157,13 +157,19 @@ $ORCA plugin types .             # 生成 .orca/types 供 tsc 使用
 $ORCA plugin shot <pluginKey> --panel qoder-international
 ```
 
-`tsc -p .` 需要 Node 类型与 `@types/node`；本仓库已带。已验证的结果：
+`tsc -p .` 需要 Node 类型与 `@types/node`；本仓库已带。
+
+`orca plugin check` 要在 PATH 放一个 Node 22 再跑（例如 `nvm use 22`）。在 Node 26.7.0 或 PATH 无 node（回退到 Orca 内置 Node）时，
+面板子进程会以 `exited with code null` 退出且没有文件行号；同一份面板代码在 Node 22.22.1 下三个场景全部通过，真实 Orca 窗口也渲染正常。
+
+已验证的结果（2026-12-24 在 Orca 1.4.321 复验）：
 
 | 检查 | 结果 |
 | --- | --- |
 | `orca plugin validate` | 通过 |
 | `orca plugin test` | 13 个测试通过 |
-| `orca plugin check` | 已登录 / 未装 CLI / 未登录 3 个场景无问题 |
+| `orca plugin check` | Node 22 下已登录 / 未装 CLI / 未登录 3 个场景无问题 |
+| 真实 Orca 窗口 | `orca plugin shot loverbabyz.qoder-international --panel qoder-international` 无错误，显示账户、组织资源包与模型列表 |
 | `tsc -p .` | 无类型错误 |
 | 真实 qodercli 冒烟 | 账户与组织资源包 1597 / 8000 credits；16 个官方模型 |
 | qoder-cn 原生聊天 | ACP 会话创建成功；模型切换框显示 Auto (default), Qoder CLI 中国版；回复 OK |
