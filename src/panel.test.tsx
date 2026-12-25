@@ -74,3 +74,100 @@ test('explains how to install the CLI when none is found', async () => {
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+const signedOut: QoderSnapshot = {
+  at: 1,
+  cli: { path: '/Users/me/.local/bin/qodercli', version: '1.1.100' },
+  signedIn: false,
+  quotas: []
+}
+
+const loginLink = 'https://qoder.com/device/selectAccounts?sourceType=CLI&challenge=abc'
+
+test('signs in through the worker: shows its link, opens it and can cancel', async () => {
+  const cancelled: boolean[] = []
+  const host = mockHost({
+    requests: {
+      'qoder.account': () => signedOut,
+      'qoder.models': () => ({ models: [] }),
+      'qoder.login': () => ({ url: loginLink }),
+      'qoder.login.cancel': () => {
+        cancelled.push(true)
+        return { cancelled: true }
+      }
+    },
+    results: { 'shell.openExternal': { opened: true } }
+  })
+  const view = await mount(panel, { host })
+  assert.equal(/selectAccounts/.test(JSON.stringify(view.tree())), false)
+  assert.equal(/账户读取失败/.test(JSON.stringify(view.tree())), false)
+  await view.press({ text: /^登录$/ })
+  assert.match(JSON.stringify(view.tree()), /selectAccounts/)
+  await view.press({ text: /^打开登录页$/ })
+  const opened = host.callsOf('shell.openExternal')
+  assert.equal(opened.length, 1)
+  assert.ok(JSON.stringify(opened).includes('challenge=abc'))
+  await view.press({ text: /^取消$/ })
+  assert.deepEqual(cancelled, [true])
+  assert.deepEqual(view.refusals, [])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a finished sign-in clears the link and explains a failed one', async () => {
+  const host = mockHost({
+    requests: {
+      'qoder.account': () => signedOut,
+      'qoder.models': () => ({ models: [] }),
+      'qoder.login': () => ({ url: loginLink })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ text: /^登录$/ })
+  await view.post('qoder.login.finished', { ok: false, message: '已取消登录。' })
+  const tree = JSON.stringify(view.tree())
+  assert.equal(/selectAccounts/.test(tree), false)
+  assert.match(tree, /已取消登录。/)
+  assert.ok(view.find({ text: /^登录$/ }) !== null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('shows a reading failure beside the sign-in card instead of hiding it', async () => {
+  const host = mockHost({
+    requests: {
+      'qoder.account': () => ({ ...signedOut, error: 'qoder request timed out after 20000ms' }),
+      'qoder.models': () => ({ models: [] })
+    }
+  })
+  const view = await mount(panel, { host })
+  const tree = JSON.stringify(view.tree())
+  assert.match(tree, /账户读取失败/)
+  assert.match(tree, /qoder request timed out after 20000ms/)
+  assert.ok(view.find({ text: /^登录$/ }) !== null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('describes the CLI session command for signing out', async () => {
+  const readings: Array<{ fresh?: boolean; accountChanged?: boolean }> = []
+  const host = mockHost({
+    requests: {
+      'qoder.account': (input) => {
+        readings.push(input)
+        return snapshot
+      },
+      'qoder.models': () => models
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ text: /^退出登录$/ })
+  assert.match(JSON.stringify(view.tree()), /\/logout/)
+  const before = readings.length
+  await view.press({ text: /^我已退出，刷新状态$/ })
+  assert.ok(readings.length > before, 'pressing the refresh button reads the account again')
+  assert.deepEqual(readings[readings.length - 1], { fresh: true, accountChanged: true })
+  assert.equal(/\/logout/.test(JSON.stringify(view.tree())), false)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

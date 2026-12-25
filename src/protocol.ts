@@ -53,15 +53,36 @@ export interface ModelsSnapshot {
   error?: string
 }
 
+/** How one sign-in attempt ended, in words the panel shows as they are. */
+export interface LoginResult {
+  ok: boolean
+  message: string
+}
+
 declare module 'orca' {
   interface PluginRequests {
-    /** The current account and quota; `fresh` skips the worker's cache. */
-    'qoder.account': { input: { fresh?: boolean }; output: QoderSnapshot }
+    /**
+     * The current account and quota; `fresh` skips the worker's cache.
+     * `accountChanged` reports a sign-out or account switch made outside the
+     * plugin, so the worker stops the SDK daemon, which may still hold the
+     * previous credentials, before reading.
+     */
+    'qoder.account': { input: { fresh?: boolean; accountChanged?: boolean }; output: QoderSnapshot }
     /** The account's live model catalog; `fresh` skips the worker's cache. */
     'qoder.models': { input: { fresh?: boolean }; output: ModelsSnapshot }
+    /**
+     * Start `qodercli login`. Resolves once the CLI printed its authorization
+     * link, or with null when it ended without printing one; the outcome
+     * arrives as `qoder.login.finished`.
+     */
+    'qoder.login': { input: Record<string, never>; output: { url: string | null } }
+    /** End the sign-in attempt in progress. */
+    'qoder.login.cancel': { input: Record<string, never>; output: { cancelled: boolean } }
   }
   interface PluginPanelEvents {
     /** Posted after a background or command-line refresh. */
     'qoder.updated': { snapshot: QoderSnapshot }
+    /** Posted when a sign-in attempt ends. */
+    'qoder.login.finished': LoginResult
   }
 }

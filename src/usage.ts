@@ -114,14 +114,13 @@ export class QoderUsage {
         return { at, cliMissing: true, error: cliConflictMessage() }
       }
       const snapshot = await withSdk(sdk => this.readSnapshot(sdk, at))
-      // No quota reading at all — including the case where the account is
-      // missing too — is the signature of a daemon that started before the
-      // credential was refreshed or replaced. Reset once and read again; the
-      // first reading is kept only when the retry cannot do better.
+      // No quota reading at all is the signature of a daemon that started
+      // before the credential was refreshed, replaced or removed. Reset once
+      // and read again; the second reading stands even when it is signed
+      // out, because the first may carry an account the daemon still held.
       if (snapshot.usage !== undefined || snapshot.cliMissing === true) return snapshot
       await resetDaemon()
-      const retried = await withSdk(sdk => this.readSnapshot(sdk, at))
-      return retried.usage !== undefined ? retried : snapshot
+      return withSdk(sdk => this.readSnapshot(sdk, at))
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       const missingCli = /ENOENT|not found|Cannot find package|Qoder SDK 不可用/i.test(detail)
@@ -149,9 +148,12 @@ export class QoderUsage {
       // Account identity is secondary: a CLI that predates the control request
       // still delivers the quota, and the card simply omits the account line.
       const account = await withTimeout(q.accountInfo(), this.timeoutMs).catch(() => undefined)
+      // No usage and no account is the signed-out reading, not a failure.
       return {
         at,
-        ...usage === null || usage === undefined ? { error: 'CLI 未返回额度信息' } : { usage },
+        ...usage === null || usage === undefined
+          ? account === undefined ? {} : { error: 'CLI 未返回额度信息' }
+          : { usage },
         ...account === undefined ? {} : { account },
       }
     } finally {

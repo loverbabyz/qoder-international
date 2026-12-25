@@ -87,6 +87,24 @@ export function loadSdk(): Promise<QoderSdkModule> {
   return modulePromise
 }
 
+/** Upper bound on stopping the daemon: the SDK's own stop has none. */
+const SHUTDOWN_TIMEOUT_MS = 10_000
+
+/**
+ * Stop the daemon, giving up once the SDK's stop has not settled: it first
+ * waits for a start still in progress, and a start can stall.
+ */
+function stopDaemon(sdk: QoderSdkModule): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)
+    const settle = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    Promise.resolve().then(() => sdk.shutdownDaemon()).then(settle, settle)
+  })
+}
+
 /** Stop the daemon so the next query starts a clean one. */
 export async function resetDaemon(): Promise<void> {
   pinned = undefined
@@ -97,11 +115,7 @@ export async function resetDaemon(): Promise<void> {
     modulePromise = undefined
     return
   }
-  try {
-    await sdk.shutdownDaemon()
-  } catch {
-    // Nothing running, or it died on its own: either way the slot is free.
-  }
+  await stopDaemon(sdk)
 }
 
 /** Whether an error is the SDK's daemon refusing a different configuration. */

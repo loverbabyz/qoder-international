@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "qoder-international",
   "name": "Qoder 国际版",
-  "version": "0.2.0",
-  "description": "在侧边栏与状态栏查看 Qoder 国际版账户、配额与可用模型，并支持在 Orca 聊天的模型切换框中使用 Qoder 模型。",
+  "version": "0.3.0",
+  "description": "在侧边栏与状态栏查看 Qoder 国际版账户、配额与可用模型，可在面板内登录，并支持在 Orca 聊天的模型切换框中使用 Qoder 模型。",
   "author": {
     "name": "loverbabyz",
     "url": "https://github.com/loverbabyz"

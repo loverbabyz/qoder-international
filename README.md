@@ -15,12 +15,13 @@ account provider 类型。因此本插件以**独立的侧边栏面板 + 状态�
 - **状态栏**：「Qoder 75%」这类文本，按剩余百分比变色；点击等同「Qoder 国际版：刷新账户与配额」命令。
 - **后台刷新**：worker 常驻（`main` + `statusBarItems`），按设置中的间隔轮询并更新状态栏/面板。
 - **CLI 路径**：默认自动探测，也可在「设置 → 插件 → Qoder 国际版」中显式指定。
+- **登录**：未登录时面板显示「登录」按钮，由 worker 启动 `qodercli login` 并显示授权链接（可一键在浏览器打开、可取消）；登录成功后自动刷新账户、配额与模型。
 - **聊天模型切换框**：通过 `qoderclicn` 适配器，Orca 聊天中可使用 Qoder 的 16 个模型（见下）。
 
 ## 环境要求
 
 - Orca `>= 1.4.248`（在 Orca 1.4.320 与 1.4.321、macOS arm64 上验证）。
-- 已安装并登录 Qoder 国际版 CLI：在终端运行 `qodercli login`，登录态保存在 `~/.qoder`。
+- 已安装 Qoder 国际版 CLI：未登录时可直接在面板点「登录」完成浏览器授权（等价于终端运行 `qodercli login`），登录态保存在 `~/.qoder`。
 - 插件是 `trusted-worker`，需要用户在 Orca 中批准指纹；它会在独立 Node 进程中运行。
 - 运行时依赖已随插件 vendored，无需 `npm install`。本机 qodercli 是原生二进制时不需要 Node；
   如果探测器找到的是 `.js` 脚本入口，则需要 PATH 中有 `node`。
@@ -34,7 +35,7 @@ ORCA=/Applications/Orca.app/Contents/Resources/bin/orca
 "$ORCA" plugin install loverbabyz/qoder-international --json
 ```
 
-Orca 会安装最新的 `vX.Y.Z` 版本标签（当前为 `v0.2.0`；没有标签时取默认分支），并固定到具体提交。
+Orca 会安装最新的 `vX.Y.Z` 版本标签（当前为 `v0.3.0`；没有标签时取默认分支），并固定到具体提交。
 插件包含 `trusted-worker`，第一次会返回 `approval_required` 和一个 `approveFlag`。确认权限后，带上该指纹再执行一次：
 
 ```sh
@@ -50,7 +51,7 @@ Orca 会安装最新的 `vX.Y.Z` 版本标签（当前为 `v0.2.0`；没有标�
 
 ### 从文件夹或 zip 安装
 
-1. 将 `qoder-international/` 目录（或解压 `qoder-international-0.2.0.zip` 得到的目录）复制到 Orca 可读取的位置。
+1. 将 `qoder-international/` 目录（或解压 `qoder-international-0.3.0.zip` 得到的目录）复制到 Orca 可读取的位置。
    在 macOS 上可放在 `~/Developer/` 等目录；若放在 `~/Documents`、`~/Desktop`、`~/Downloads`，
    需先在系统设置 → 隐私与安全性 → 文件与文件夹中给 Orca 开启相应访问权限。
 2. 用 Orca CLI 从目录安装：
@@ -89,7 +90,8 @@ git clone https://github.com/loverbabyz/qoder-international.git
 
 | 事项 | 位置 |
 | --- | --- |
-| 登录 / 切换 Qoder 账号 | 终端运行 `qodercli login`，登录态保存在 `~/.qoder` |
+| 登录 / 切换 Qoder 账号 | 面板「登录」按钮（启动 `qodercli login`，在浏览器完成授权）；也可在终端运行 `qodercli login`，登录态保存在 `~/.qoder` |
+| 退出登录 | 终端运行 `qodercli`，在会话中输入 `/logout`；面板「退出登录」按钮只显示这一指引（CLI 没有独立的退出命令） |
 | 账户与配额查看 | 右侧边栏的仪表盘图标 **Qoder 国际版**（插件面板） |
 | qodercli 路径、刷新间隔 | Orca **设置 → 插件 → Qoder 国际版** |
 | 在聊天中使用 Qoder 模型 | Orca **设置 → 智能体 → Qoder CLI China**（由 `qoderclicn` 适配器提供） |
@@ -151,7 +153,7 @@ qodercli 国际版 → ACP models.availableModels → Orca 模型切换框
 ```sh
 ORCA=/Applications/Orca.app/Contents/Resources/bin/orca
 $ORCA plugin validate .          # manifest / 贡献点校验
-$ORCA plugin test .              # 13 个单元与面板测试
+$ORCA plugin test .              # 17 个单元与面板测试
 $ORCA plugin check .             # 面板场景渲染
 $ORCA plugin types .             # 生成 .orca/types 供 tsc 使用
 $ORCA plugin shot <pluginKey> --panel qoder-international
@@ -162,22 +164,27 @@ $ORCA plugin shot <pluginKey> --panel qoder-international
 `orca plugin check` 要在 PATH 放一个 Node 22 再跑（例如 `nvm use 22`）。在 Node 26.7.0 或 PATH 无 node（回退到 Orca 内置 Node）时，
 面板子进程会以 `exited with code null` 退出且没有文件行号；同一份面板代码在 Node 22.22.1 下三个场景全部通过，真实 Orca 窗口也渲染正常。
 
-已验证的结果（2026-12-24 在 Orca 1.4.321 复验）：
+开发模式（`plugin dev load`）从本仓库目录冷加载 Qoder SDK 很慢：重载后的第一个面板请求可能超过 60 秒而超时，稳定后同一请求约 5 秒。
+SDK 本身只有 714 KB，Bun 首次导入约 4.5 秒，延迟来自本机对该目录的冷读取，不是请求逻辑；正式插件从安装目录加载，日常轮询没有出现该延迟。
+
+已验证的结果（2026-12-25 在 Orca 1.4.321 复验；标注 12-24 的行沿用上次结果）：
 
 | 检查 | 结果 |
 | --- | --- |
 | `orca plugin validate` | 通过 |
-| `orca plugin test` | 13 个测试通过 |
+| `orca plugin test` | 17 个测试通过 |
 | `orca plugin check` | Node 22 下已登录 / 未装 CLI / 未登录 3 个场景无问题 |
-| 真实 Orca 窗口 | `orca plugin shot loverbabyz.qoder-international --panel qoder-international` 无错误，显示账户、组织资源包与模型列表 |
-| `tsc -p .` | 无类型错误 |
-| 真实 qodercli 冒烟 | 账户与组织资源包 1597 / 8000 credits；16 个官方模型 |
-| qoder-cn 原生聊天 | ACP 会话创建成功；模型切换框显示 Auto (default), Qoder CLI 中国版；回复 OK |
+| 面板内登录 | 开发插件中点「登录」→ 浏览器授权 → 面板自动显示账户、组织资源包与模型，无需打开终端 |
+| 账户变更后刷新 | 「我已退出，刷新状态」先停掉 SDK 守护进程再重读；已登录状态下实测约 5 秒。真实退出登录后的刷新未实测（会让账号登出） |
+| 真实 Orca 窗口 | 12-24：`orca plugin shot loverbabyz.qoder-international --panel qoder-international` 无错误，显示账户、组织资源包与模型列表 |
+| `tsc -p .` | 12-24：无类型错误 |
+| 真实 qodercli 冒烟 | qodercli 1.2.5；账户与组织资源包 654 / 8000 credits；16 个官方模型 |
+| qoder-cn 原生聊天 | 12-24：ACP 会话创建成功；模型切换框显示 Auto (default), Qoder CLI 中国版；回复 OK |
 
 ## 已知边界
 
 - 第一版只覆盖 **Qoder 国际版**；国内版、CodeBuddy、MiniMax Code 未移植。
-- **登录 / 退出登录**没有按钮：在终端运行 `qodercli login` 完成。
+- **退出登录**没有按钮可直接执行：CLI 没有独立的退出命令，只能在 `qodercli` 会话中输入 `/logout`；面板「退出登录」按钮显示这一指引，退出后点「我已退出，刷新状态」即可回到登录入口。登录可在面板内完成。
 - 未接入 Orca 原生「AI 提供商账户 → AI 账户」页（无插件扩展点）。
 - bridge 的「一键配置」安装脚本未移植。
 - 聊天模型切换框依赖 qoder-cn 智能体及 `qoderclicn` 适配器；适配器脚本为 POSIX shell（macOS/Linux）。

@@ -1,9 +1,10 @@
 /**
- * The plugin's worker: answers the panel, refreshes the quota, and keeps the
- * status bar item current.
+ * The plugin's worker: answers the panel, refreshes the quota, keeps the
+ * status bar item current and runs the CLI's sign-in.
  */
 
 import type { OrcaWorkerApi } from 'orca/worker'
+import { QoderLogin } from './login'
 import type { QoderSnapshot } from './protocol'
 import { QoderAccountService } from './service'
 
@@ -61,6 +62,7 @@ let cleanup: (() => void) | undefined
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const service = new QoderAccountService()
+  const login = new QoderLogin()
   let timer: ReturnType<typeof setInterval> | undefined
   let stopped = false
   let intervalSeconds = DEFAULT_REFRESH_SECONDS
@@ -105,9 +107,38 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     intervalSeconds = Math.min(3600, Math.max(60, Math.round(initialSeconds)))
   }
 
-  orca.panels.handle('qoder.account', async ({ fresh }) => refresh(fresh === true, false))
+  orca.panels.handle('qoder.account', async ({ fresh, accountChanged }) => {
+    if (accountChanged === true) await service.accountChanged()
+    return refresh(fresh === true, false)
+  })
 
   orca.panels.handle('qoder.models', async ({ fresh }) => service.modelList(fresh === true))
+
+  // The request answers with the link; the outcome follows as an event, since
+  // the CLI only exits once the browser has finished.
+  orca.panels.handle('qoder.login', async () => {
+    const cli = service.cli()
+    if (cli === undefined) {
+      orca.panels.post('qoder.login.finished', { ok: false, message: '未检测到 qodercli，请先安装。' })
+      return { url: null }
+    }
+    const attempt = login.start(cli)
+    void attempt.done.then(async (result) => {
+      orca.log(`qoder login: ${result.message}`)
+      if (result.ok) {
+        try {
+          await service.accountChanged()
+          await refresh(true, true)
+        } catch (error) {
+          orca.log(`qoder login refresh failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      orca.panels.post('qoder.login.finished', result)
+    })
+    return { url: await attempt.link }
+  })
+
+  orca.panels.handle('qoder.login.cancel', async () => ({ cancelled: login.cancel() }))
 
   orca.commands.register(REFRESH_COMMAND, async () => {
     const snapshot = await refresh(true, true)
@@ -140,6 +171,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   cleanup = () => {
     stopped = true
     if (timer !== undefined) clearInterval(timer)
+    login.cancel()
     settingsSubscription?.dispose?.()
   }
   // Fill the status bar without making the first panel request wait for it.

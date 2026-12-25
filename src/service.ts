@@ -4,10 +4,11 @@
  * for.
  */
 
+import { resolveQoderCli, type QoderCli } from './cli'
 import type { ModelsSnapshot, QoderSnapshot } from './protocol'
 import { QoderModels } from './models'
 import { buildSnapshot, modelSummaries } from './quota'
-import { setCliOverride } from './sdk'
+import { resetSdk, setCliOverride } from './sdk'
 import { QoderUsage } from './usage'
 
 export class QoderAccountService {
@@ -41,5 +42,20 @@ export class QoderAccountService {
       models: modelSummaries(snapshot.models),
       ...snapshot.error === undefined ? {} : { error: snapshot.error },
     }
+  }
+
+  /** The CLI every reading comes from, when one is installed. */
+  cli(): QoderCli | undefined {
+    return resolveQoderCli(this.override.length === 0 ? {} : { override: this.override })
+  }
+
+  /**
+   * Forget the cached readings and stop the daemon that took them, as after
+   * the account changed: the daemon may still hold the previous credentials.
+   */
+  async accountChanged(): Promise<void> {
+    this.usage.invalidate()
+    this.models.invalidate()
+    await resetSdk()
   }
 }
